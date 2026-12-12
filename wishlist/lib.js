@@ -93,13 +93,48 @@ export function formatMoney(amount, currency, { approx = false } = {}) {
   return `${n} ${currency}`;
 }
 
-// { main: price in its own currency, others: "≈ … · … · …" in the other three, or null without rates }.
-export function priceLines(item, rates) {
+// "299 zł · 221 BYN · $73 · €67": the price in its own currency, then the other three by the API's rates.
+export function priceLine(item, rates) {
   if (item.priceAmount == null || !item.priceCurrency) return null;
-  const main = formatMoney(item.priceAmount, item.priceCurrency);
+  const parts = [formatMoney(item.priceAmount, item.priceCurrency)];
   const byn = rates?.byn;
-  if (!byn || !byn[item.priceCurrency]) return { main, others: null };
-  const others = CURRENCY_ORDER.filter((c) => c !== item.priceCurrency && byn[c])
-    .map((c) => formatMoney((item.priceAmount * byn[item.priceCurrency]) / byn[c], c, { approx: true }));
-  return { main, others: others.length ? `≈ ${others.join(' · ')}` : null };
+  if (byn?.[item.priceCurrency]) {
+    for (const c of CURRENCY_ORDER) {
+      if (c === item.priceCurrency || !byn[c]) continue;
+      parts.push(formatMoney((item.priceAmount * byn[item.priceCurrency]) / byn[c], c, { approx: true }));
+    }
+  }
+  return parts.join(' · ');
+}
+
+// 'mine' (this guest reserved it), 'taken' (someone else did), 'multi' (no reservation needed) or 'free'.
+export function itemStatus(item, mine) {
+  if (item.multi) return 'multi';
+  if (item.reserved) return mine[item.id] ? 'mine' : 'taken';
+  return 'free';
+}
+
+// What the guest picked first, then what is still free ("очень хочу" on top), taken ones last.
+export function orderItems(items, mine) {
+  const rank = (it) => {
+    const s = itemStatus(it, mine);
+    if (s === 'mine') return 0;
+    if (s === 'taken') return 3;
+    return it.priority === 'high' ? 1 : 2;
+  };
+  return items.map((it, i) => [it, i]).sort((a, b) => rank(a[0]) - rank(b[0]) || a[1] - b[1]).map(([it]) => it);
+}
+
+export function initialOf(title) {
+  const m = /[\p{L}\p{N}]/u.exec(String(title));
+  return m ? m[0].toUpperCase() : '?';
+}
+
+// A guest is asked before a second gift only within this window, so next year's list starts fresh.
+export const PICK_WINDOW_MS = 60 * 86400e3;
+
+export function recentPicks(mine, now, exceptId) {
+  return Object.entries(mine)
+    .filter(([id, e]) => String(id) !== String(exceptId) && (e.at == null || now - e.at < PICK_WINDOW_MS))
+    .map(([, e]) => e);
 }

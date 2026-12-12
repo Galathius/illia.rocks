@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { API_BASE, readHashParam, hasHashFlag, formatMoney, priceLines, safeHref, bannerFor, api, itemFingerprint, reservationBanner } from './lib.js';
+import { API_BASE, readHashParam, hasHashFlag, recentPicks, PICK_WINDOW_MS, orderItems, itemStatus, initialOf, formatMoney, priceLine, safeHref, bannerFor, api, itemFingerprint, reservationBanner } from './lib.js';
 
 test('readHashParam reads other keys', () => {
   assert.equal(readHashParam('#r=tok&k=abc', 'r'), 'tok');
@@ -89,13 +89,11 @@ test('formatMoney', () => {
   assert.equal(sp(formatMoney(4.26, 'USD', { approx: true })), '$4,3');
 });
 
-test('priceLines converts to the other three currencies', () => {
-  const l = priceLines({ priceAmount: 100, priceCurrency: 'USD' }, RATES);
-  assert.equal(sp(l.main), '$100');
-  assert.equal(sp(l.others), '≈ 410 zł · 302 BYN · €92');
-  assert.equal(priceLines({ priceAmount: null, priceCurrency: '' }, RATES), null);
-  assert.deepEqual(priceLines({ priceAmount: 299, priceCurrency: 'PLN' }, null).others, null);
-  assert.equal(sp(priceLines({ priceAmount: 299, priceCurrency: 'PLN' }, null).main), '299 zł');
+test('priceLine: original first, then the other three, one line', () => {
+  assert.equal(sp(priceLine({ priceAmount: 100, priceCurrency: 'USD' }, RATES)), '$100 · 410 zł · 302 BYN · €92');
+  assert.equal(sp(priceLine({ priceAmount: 299, priceCurrency: 'PLN' }, RATES)), '299 zł · 221 BYN · $73 · €67');
+  assert.equal(priceLine({ priceAmount: null, priceCurrency: '' }, RATES), null);
+  assert.equal(sp(priceLine({ priceAmount: 299, priceCurrency: 'PLN' }, null)), '299 zł');
 });
 
 test('hasHashFlag', () => {
@@ -105,4 +103,43 @@ test('hasHashFlag', () => {
   assert.equal(hasHashFlag('#friendsx', 'friends'), false);
   assert.equal(hasHashFlag('#r=friends', 'friends'), false);
   assert.equal(hasHashFlag('', 'friends'), false);
+});
+
+test('itemStatus', () => {
+  assert.equal(itemStatus({ id: 1, reserved: true }, { 1: {} }), 'mine');
+  assert.equal(itemStatus({ id: 1, reserved: true }, {}), 'taken');
+  assert.equal(itemStatus({ id: 1, reserved: false }, { 1: {} }), 'free');
+  assert.equal(itemStatus({ id: 1, reserved: false, multi: true }, {}), 'multi');
+});
+
+test('orderItems: mine, then free (very-wanted first), then taken; stable otherwise', () => {
+  const items = [
+    { id: 1, reserved: true },
+    { id: 2, reserved: false },
+    { id: 3, reserved: false, priority: 'high' },
+    { id: 4, reserved: true },
+    { id: 5, reserved: false, multi: true },
+    { id: 6, reserved: false },
+  ];
+  assert.deepEqual(orderItems(items, { 4: {} }).map((i) => i.id), [4, 3, 2, 5, 6, 1]);
+});
+
+test('initialOf takes the first letter or digit', () => {
+  assert.equal(initialOf('Удобные тапки'), 'У');
+  assert.equal(initialOf('  «E-ink» экран'), 'E');
+  assert.equal(initialOf('3D-принтер'), '3');
+  assert.equal(initialOf('!!!'), '?');
+});
+
+test('recentPicks: this device\'s reservations from the last 60 days, except the given item', () => {
+  const now = 100 * 86400e3;
+  const mine = {
+    1: { token: 'a', title: 'Old', at: now - 61 * 86400e3 },
+    2: { token: 'b', title: 'Fresh', at: now - 5 * 86400e3 },
+    3: { token: 'c', title: 'Legacy' }, // saved before timestamps existed: counts as recent
+    4: { token: 'd', title: 'Same', at: now },
+  };
+  assert.equal(PICK_WINDOW_MS, 60 * 86400e3);
+  assert.deepEqual(recentPicks(mine, now, 4).map((e) => e.title).sort(), ['Fresh', 'Legacy']);
+  assert.deepEqual(recentPicks({}, now, 1), []);
 });
