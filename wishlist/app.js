@@ -1,4 +1,4 @@
-import { API_BASE, readCodeFromHash, readHashParam, safeHref, bannerFor, reservationBanner, itemFingerprint, api } from './lib.js';
+import { API_BASE, readHashParam, readOwnerFlag, safeHref, bannerFor, reservationBanner, itemFingerprint, api } from './lib.js';
 import { store, el, rock, toast, sheet, confirmSheet, shareLink, screen } from './ui.js';
 
 const BASE = API_BASE(location.hostname);
@@ -17,8 +17,7 @@ function loadMine() {
 const saveMine = (mine) => store.set('wl.reservations', JSON.stringify(mine));
 
 const state = {
-  code: null,
-  admin: false, // owner's device: never show reservations
+  owner: false, // owner's device (opened #owner once): never show reservations
   items: [],
   mine: {},
   states: {}, // itemId -> reservation state for own tokens
@@ -27,7 +26,7 @@ const state = {
 
 function reservationUrl(token) {
   const u = new URL(location.href);
-  u.hash = `r=${encodeURIComponent(token)}&k=${encodeURIComponent(state.code)}`;
+  u.hash = `r=${encodeURIComponent(token)}`;
   return u.href;
 }
 
@@ -41,9 +40,6 @@ function showNotice(title, text, action) {
     ),
   );
 }
-
-const showLocked = () =>
-  showNotice('Это закрытый вишлист', 'Попроси у Ильи правильную ссылку.');
 
 const showUnavailable = () =>
   showNotice('Список сейчас недоступен', 'Загляни позже.',
@@ -76,7 +72,7 @@ function actionsFor(item) {
   let main;
   if (item.multi) {
     main = el('span', { class: 'state state-quiet', text: 'можно дарить многим' });
-  } else if (state.admin) {
+  } else if (state.owner) {
     main = el('span', { class: 'state state-quiet', text: 'это видят только гости' });
   } else if (state.mine[item.id] && item.reserved) {
     main = el('span', { class: 'actions-mine' },
@@ -108,14 +104,13 @@ function render() {
   const items = [...state.items].sort(
     (a, b) => (b.priority === 'high') - (a.priority === 'high'),
   );
-  const intro = state.admin
+  const intro = state.owner
     ? 'Это твой список. Брони тут не видны — чтобы не испортить сюрприз.'
     : 'Нажми «Подарю это», чтобы никто не купил то же самое. Другие гости увидят, что вещь уже дарят. Илья не увидит.';
   screen(root,
     el('header', { class: 'head' },
       el('h1', { text: 'Вишлист Ильи' }),
       el('p', { text: intro }),
-      state.admin && el('div', { class: 'row' }, el('a', { class: 'btn btn-small', href: '#admin', text: 'Управлять списком' })),
     ),
     state.banners.length > 0 && el('div', { class: 'banners' },
       state.banners.map((b) => el('div', { class: 'banner', role: 'alert' },
@@ -141,11 +136,10 @@ function dismissBanner(b) {
 }
 
 async function load() {
-  const { status, data } = await api(BASE, '/api/items', { code: state.code });
-  if (status === 403) return showLocked();
+  const { status, data } = await api(BASE, '/api/items');
   if (status !== 200 || !data || !Array.isArray(data.items)) return showUnavailable();
   state.items = data.items;
-  if (!state.admin) await checkMine();
+  if (!state.owner) await checkMine();
   render();
 }
 
@@ -155,7 +149,7 @@ async function checkMine() {
   const present = new Set(state.items.map((i) => String(i.id)));
   const banners = [];
   await Promise.all(Object.entries(mine).map(async ([id, entry]) => {
-    const { status, data } = await api(BASE, `/api/reservations/${encodeURIComponent(entry.token)}`, { code: state.code });
+    const { status, data } = await api(BASE, `/api/reservations/${encodeURIComponent(entry.token)}`);
     if (status === 200 && data) {
       entry.title = data.item?.title ?? entry.title;
       state.states[id] = data.state;
@@ -180,7 +174,7 @@ async function reserve(item) {
     yes: 'Да, я дарю',
   });
   if (!ok) return;
-  const { status, data } = await api(BASE, `/api/items/${item.id}/reserve`, { method: 'POST', code: state.code });
+  const { status, data } = await api(BASE, `/api/items/${item.id}/reserve`, { method: 'POST' });
   if (status === 201 && data?.token) {
     state.mine[item.id] = { token: data.token, title: item.title, fp: itemFingerprint(item) };
     saveMine(state.mine);
@@ -189,7 +183,6 @@ async function reserve(item) {
   }
   if (status === 409) toast('Кто-то только что забронировал');
   else if (status === 404) toast('Эту вещь только что убрали');
-  else if (status === 403) return showLocked();
   else toast('Не получилось, попробуй ещё раз');
   await load();
 }
@@ -226,23 +219,20 @@ async function cancel(item) {
   if (!ok) return;
   const { status } = await api(BASE, `/api/reservations/${encodeURIComponent(entry.token)}`, {
     method: 'DELETE',
-    code: state.code,
   });
   if (status === 204 || status === 404) {
     delete state.mine[item.id];
     saveMine(state.mine);
     toast(status === 204 ? 'Бронь снята' : 'Брони уже нет');
-  } else if (status === 403) {
-    return showLocked();
   } else {
     toast('Не получилось, попробуй ещё раз');
   }
   await load();
 }
 
-// Opening a saved reservation link (#r=<token>&k=<code>) makes that reservation ours on this device.
+// Opening a saved reservation link (#r=<token>) makes that reservation ours on this device.
 async function adoptReservation(token) {
-  const { status, data } = await api(BASE, `/api/reservations/${encodeURIComponent(token)}`, { code: state.code });
+  const { status, data } = await api(BASE, `/api/reservations/${encodeURIComponent(token)}`);
   if (status === 200 && data?.item) {
     const mine = loadMine();
     mine[data.item.id] = { token, title: data.item.title, fp: itemFingerprint(data.item) };
@@ -254,24 +244,24 @@ async function adoptReservation(token) {
 
 async function main() {
   const hash = location.hash;
-  if (/^#admin\b/.test(hash)) {
-    const { startAdmin } = await import('./admin.js');
-    return startAdmin(root);
+  const ownerFlag = readOwnerFlag(hash);
+  if (ownerFlag === 'on') {
+    store.set('wl.owner', '1');
+    toast('Это устройство помечено как твоё — брони скрыты');
+  } else if (ownerFlag === 'off') {
+    store.del('wl.owner');
+    store.del('wl.admin');
+    toast('Пометка снята — теперь видно, как у гостей');
   }
 
-  const fromHash = readCodeFromHash(hash);
-  if (fromHash) store.set('wl.code', fromHash);
-  state.code = fromHash || store.get('wl.code');
-  // wl.owner survives a rejected token, so a 401 never turns reservations back on.
-  state.admin = Boolean(store.get('wl.admin') || store.get('wl.owner'));
-
-  if (!state.code) return showLocked();
-  // Keep the code in the address bar so "Add to Home Screen" and copied links carry it.
-  const clean = `#k=${encodeURIComponent(state.code)}`;
-  if (hash !== clean) history.replaceState(null, '', location.pathname + location.search + clean);
+  // wl.admin is the marker left by the old admin view; treat it the same.
+  state.owner = Boolean(store.get('wl.owner') || store.get('wl.admin'));
+  store.del('wl.code'); // left over from when links carried an access code
 
   const token = readHashParam(hash, 'r');
-  if (token && !state.admin) await adoptReservation(token);
+  // Clean address bar: old #k= links, #owner and #r= are one-shot.
+  if (hash) history.replaceState(null, '', location.pathname + location.search);
+  if (token && !state.owner) await adoptReservation(token);
   await load();
 }
 

@@ -1,17 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { API_BASE, readCodeFromHash, readHashParam, safeHref, bannerFor, api, itemFingerprint, reservationBanner } from './lib.js';
-
-test('readCodeFromHash', () => {
-  assert.equal(readCodeFromHash('#k=abc'), 'abc');
-  assert.equal(readCodeFromHash('#k=abc&x=1'), 'abc');
-  assert.equal(readCodeFromHash('#x=1&k=abc'), 'abc');
-  assert.equal(readCodeFromHash('#k=%20abc%20'), 'abc');
-  assert.equal(readCodeFromHash('#k='), null);
-  assert.equal(readCodeFromHash('#k=%E0%A4%A'), null);
-  assert.equal(readCodeFromHash('#admin'), null);
-  assert.equal(readCodeFromHash(''), null);
-});
+import { API_BASE, readHashParam, readOwnerFlag, safeHref, bannerFor, api, itemFingerprint, reservationBanner } from './lib.js';
 
 test('readHashParam reads other keys', () => {
   assert.equal(readHashParam('#r=tok&k=abc', 'r'), 'tok');
@@ -55,7 +44,7 @@ test('api sends headers and parses json', async () => {
   const [url, opts] = calls[0];
   assert.equal(url, 'https://x/api/a');
   assert.equal(opts.method, 'POST');
-  assert.equal(opts.headers['X-Wishlist-Code'], 'c');
+  assert.equal('X-Wishlist-Code' in opts.headers, false);
   assert.equal(opts.headers.Authorization, 'Bearer t');
   assert.equal(opts.headers['Content-Type'], 'application/json');
   assert.equal(opts.body, '{"a":1}');
@@ -85,4 +74,14 @@ test('reservationBanner skips a change the guest already acknowledged', () => {
   assert.equal(reservationBanner('received', fp, item), bannerFor('received'));
   assert.equal(reservationBanner('active', 'x', item), null);
   assert.notEqual(itemFingerprint(item), itemFingerprint({ ...item, note: 'x' }));
+});
+
+test('readOwnerFlag', () => {
+  assert.equal(readOwnerFlag('#owner'), 'on');
+  assert.equal(readOwnerFlag('#k=abc&owner'), 'on');
+  assert.equal(readOwnerFlag('#owner=1&k=abc'), 'on');
+  assert.equal(readOwnerFlag('#owner=off'), 'off');
+  assert.equal(readOwnerFlag('#k=abc'), null);
+  assert.equal(readOwnerFlag('#ownerx'), null);
+  assert.equal(readOwnerFlag(''), null);
 });

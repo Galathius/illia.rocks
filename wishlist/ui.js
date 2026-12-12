@@ -1,4 +1,4 @@
-// DOM helpers shared by the guest and admin views. User text only ever goes through textContent.
+// DOM helpers for the wishlist page. User text only ever goes through textContent.
 
 export const store = {
   get(key) {

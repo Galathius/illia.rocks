@@ -1,4 +1,4 @@
-// Pure helpers shared by the guest and admin views (also imported by node tests).
+// Pure helpers for the wishlist page (also imported by node tests).
 
 export const PROD_API = 'https://beelink.tail71d3fe.ts.net';
 export const DEV_API = 'http://127.0.0.1:3790';
@@ -22,8 +22,14 @@ export function readHashParam(hash, key) {
   return null;
 }
 
-export function readCodeFromHash(hash) {
-  return readHashParam(hash, 'k');
+// `#owner` (or `owner=1`) marks this device as the owner's, `owner=off` unmarks it.
+export function readOwnerFlag(hash) {
+  const parts = String(hash || '').replace(/^#/, '').split('&');
+  for (const part of parts) {
+    if (part === 'owner' || part === 'owner=1' || part === 'owner=on') return 'on';
+    if (part === 'owner=off' || part === 'owner=0') return 'off';
+  }
+  return null;
 }
 
 export function safeHref(url) {
@@ -56,9 +62,8 @@ export function reservationBanner(state, seenFingerprint, item) {
   return bannerFor(state);
 }
 
-export async function api(base, path, { code, token, method = 'GET', body, timeoutMs = 10000 } = {}) {
+export async function api(base, path, { token, method = 'GET', body, timeoutMs = 10000 } = {}) {
   const headers = {};
-  if (code) headers['X-Wishlist-Code'] = code;
   if (token) headers.Authorization = `Bearer ${token}`;
   if (body !== undefined) headers['Content-Type'] = 'application/json';
   try {
