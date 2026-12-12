@@ -1,4 +1,4 @@
-import { API_BASE, readHashParam, readOwnerFlag, safeHref, bannerFor, reservationBanner, itemFingerprint, api } from './lib.js';
+import { API_BASE, readHashParam, priceLines, safeHref, bannerFor, reservationBanner, itemFingerprint, api } from './lib.js';
 import { store, el, rock, toast, sheet, confirmSheet, shareLink, screen } from './ui.js';
 
 const BASE = API_BASE(location.hostname);
@@ -17,7 +17,7 @@ function loadMine() {
 const saveMine = (mine) => store.set('wl.reservations', JSON.stringify(mine));
 
 const state = {
-  owner: false, // owner's device (opened #owner once): never show reservations
+  rates: null, // exchange rates from the API, for showing prices in four currencies
   items: [],
   mine: {},
   states: {}, // itemId -> reservation state for own tokens
@@ -72,8 +72,6 @@ function actionsFor(item) {
   let main;
   if (item.multi) {
     main = el('span', { class: 'state state-quiet', text: 'можно дарить многим' });
-  } else if (state.owner) {
-    main = el('span', { class: 'state state-quiet', text: 'это видят только гости' });
   } else if (state.mine[item.id] && item.reserved) {
     main = el('span', { class: 'actions-mine' },
       el('span', { class: 'state state-mine', text: 'Ты даришь · ' }),
@@ -87,13 +85,19 @@ function actionsFor(item) {
   return el('div', { class: 'actions' }, main, shopLink);
 }
 
+function price(item) {
+  const p = priceLines(item, state.rates);
+  if (!p) return null;
+  return el('p', { class: 'price' }, p.main, p.others && el('span', { class: 'price-alt', text: p.others }));
+}
+
 function card(item) {
   return el('li', { class: 'card' },
     picture(item),
     el('div', { class: 'card-body' },
       item.priority === 'high' && el('div', { class: 'badges' }, el('span', { class: 'badge badge-high', text: 'очень хочу' })),
       el('h2', { text: item.title }),
-      item.price && el('p', { class: 'price', text: item.price }),
+      price(item),
       item.note && el('p', { class: 'note', text: item.note }),
       actionsFor(item),
     ),
@@ -104,9 +108,7 @@ function render() {
   const items = [...state.items].sort(
     (a, b) => (b.priority === 'high') - (a.priority === 'high'),
   );
-  const intro = state.owner
-    ? 'Это твой список. Брони тут не видны — чтобы не испортить сюрприз.'
-    : 'Нажми «Подарю это», чтобы никто не купил то же самое. Другие гости увидят, что вещь уже дарят. Илья не увидит.';
+  const intro = 'Нажми «Подарю это», чтобы никто не купил то же самое. Другие гости увидят, что вещь уже дарят. Илья не увидит.';
   screen(root,
     el('header', { class: 'head' },
       el('h1', { text: 'Вишлист Ильи' }),
@@ -139,7 +141,8 @@ async function load() {
   const { status, data } = await api(BASE, '/api/items');
   if (status !== 200 || !data || !Array.isArray(data.items)) return showUnavailable();
   state.items = data.items;
-  if (!state.owner) await checkMine();
+  state.rates = data.rates ?? null;
+  await checkMine();
   render();
 }
 
@@ -244,24 +247,12 @@ async function adoptReservation(token) {
 
 async function main() {
   const hash = location.hash;
-  const ownerFlag = readOwnerFlag(hash);
-  if (ownerFlag === 'on') {
-    store.set('wl.owner', '1');
-    toast('Это устройство помечено как твоё — брони скрыты');
-  } else if (ownerFlag === 'off') {
-    store.del('wl.owner');
-    store.del('wl.admin');
-    toast('Пометка снята — теперь видно, как у гостей');
-  }
-
-  // wl.admin is the marker left by the old admin view; treat it the same.
-  state.owner = Boolean(store.get('wl.owner') || store.get('wl.admin'));
-  store.del('wl.code'); // left over from when links carried an access code
+  for (const key of ['wl.code', 'wl.owner', 'wl.admin']) store.del(key); // leftovers of removed features
 
   const token = readHashParam(hash, 'r');
-  // Clean address bar: old #k= links, #owner and #r= are one-shot.
+  // Clean address bar: #r= is one-shot, old #k= / #owner / #admin links just open the list.
   if (hash) history.replaceState(null, '', location.pathname + location.search);
-  if (token && !state.owner) await adoptReservation(token);
+  if (token) await adoptReservation(token);
   await load();
 }
 

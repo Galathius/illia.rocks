@@ -22,16 +22,6 @@ export function readHashParam(hash, key) {
   return null;
 }
 
-// `#owner` (or `owner=1`) marks this device as the owner's, `owner=off` unmarks it.
-export function readOwnerFlag(hash) {
-  const parts = String(hash || '').replace(/^#/, '').split('&');
-  for (const part of parts) {
-    if (part === 'owner' || part === 'owner=1' || part === 'owner=on') return 'on';
-    if (part === 'owner=off' || part === 'owner=0') return 'off';
-  }
-  return null;
-}
-
 export function safeHref(url) {
   if (typeof url !== 'string' || !url.trim()) return null;
   try {
@@ -54,7 +44,7 @@ export function bannerFor(state) {
 
 // What a guest saw when reserving; used to tell an acknowledged change from a new one.
 export function itemFingerprint(item) {
-  return JSON.stringify([item.title, item.url, item.imageUrl, item.price, item.note].map((v) => v ?? ''));
+  return JSON.stringify([item.title, item.url, item.imageUrl, item.priceAmount, item.priceCurrency, item.note].map((v) => v ?? ''));
 }
 
 export function reservationBanner(state, seenFingerprint, item) {
@@ -84,4 +74,27 @@ export async function api(base, path, { token, method = 'GET', body, timeoutMs =
   } catch {
     return { status: 0, data: null };
   }
+}
+
+const CURRENCY_ORDER = ['PLN', 'BYN', 'USD', 'EUR'];
+
+// "$42", "€15,5", "1 299 zł", "80 BYN". approx rounds converted values: 1 decimal under 10, whole above.
+export function formatMoney(amount, currency, { approx = false } = {}) {
+  const digits = approx ? (amount < 10 ? 1 : 0) : 2;
+  const n = new Intl.NumberFormat('ru-RU', { maximumFractionDigits: digits }).format(amount);
+  if (currency === 'USD') return `$${n}`;
+  if (currency === 'EUR') return `€${n}`;
+  if (currency === 'PLN') return `${n} zł`;
+  return `${n} ${currency}`;
+}
+
+// { main: price in its own currency, others: "≈ … · … · …" in the other three, or null without rates }.
+export function priceLines(item, rates) {
+  if (item.priceAmount == null || !item.priceCurrency) return null;
+  const main = formatMoney(item.priceAmount, item.priceCurrency);
+  const byn = rates?.byn;
+  if (!byn || !byn[item.priceCurrency]) return { main, others: null };
+  const others = CURRENCY_ORDER.filter((c) => c !== item.priceCurrency && byn[c])
+    .map((c) => formatMoney((item.priceAmount * byn[item.priceCurrency]) / byn[c], c, { approx: true }));
+  return { main, others: others.length ? `≈ ${others.join(' · ')}` : null };
 }

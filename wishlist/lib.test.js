@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { API_BASE, readHashParam, readOwnerFlag, safeHref, bannerFor, api, itemFingerprint, reservationBanner } from './lib.js';
+import { API_BASE, readHashParam, formatMoney, priceLines, safeHref, bannerFor, api, itemFingerprint, reservationBanner } from './lib.js';
 
 test('readHashParam reads other keys', () => {
   assert.equal(readHashParam('#r=tok&k=abc', 'r'), 'tok');
@@ -66,22 +66,34 @@ test('api times out to status 0', async () => {
 });
 
 test('reservationBanner skips a change the guest already acknowledged', () => {
-  const item = { title: 'A', url: '', imageUrl: '', price: '1', note: '' };
+  const item = { title: 'A', url: '', imageUrl: '', priceAmount: 1, priceCurrency: 'PLN', note: '' };
   const fp = itemFingerprint(item);
   assert.equal(reservationBanner('changed', fp, item), null);
-  assert.equal(reservationBanner('changed', itemFingerprint({ ...item, price: '2' }), item), bannerFor('changed'));
+  assert.equal(reservationBanner('changed', itemFingerprint({ ...item, priceAmount: 2 }), item), bannerFor('changed'));
   assert.equal(reservationBanner('changed', undefined, item), bannerFor('changed'));
   assert.equal(reservationBanner('received', fp, item), bannerFor('received'));
   assert.equal(reservationBanner('active', 'x', item), null);
   assert.notEqual(itemFingerprint(item), itemFingerprint({ ...item, note: 'x' }));
 });
 
-test('readOwnerFlag', () => {
-  assert.equal(readOwnerFlag('#owner'), 'on');
-  assert.equal(readOwnerFlag('#k=abc&owner'), 'on');
-  assert.equal(readOwnerFlag('#owner=1&k=abc'), 'on');
-  assert.equal(readOwnerFlag('#owner=off'), 'off');
-  assert.equal(readOwnerFlag('#k=abc'), null);
-  assert.equal(readOwnerFlag('#ownerx'), null);
-  assert.equal(readOwnerFlag(''), null);
+
+const sp = (s) => s && s.replace(/[\u00a0\u202f]/g, ' ');
+const RATES = { date: '2026-12-12', byn: { BYN: 1, USD: 3.0228, EUR: 3.2848, PLN: 0.73812 } };
+
+test('formatMoney', () => {
+  assert.equal(sp(formatMoney(42, 'USD')), '$42');
+  assert.equal(sp(formatMoney(15.5, 'EUR')), '€15,5');
+  assert.equal(sp(formatMoney(1299, 'PLN')), '1 299 zł');
+  assert.equal(sp(formatMoney(80, 'BYN')), '80 BYN');
+  assert.equal(sp(formatMoney(409.52, 'PLN', { approx: true })), '410 zł');
+  assert.equal(sp(formatMoney(4.26, 'USD', { approx: true })), '$4,3');
+});
+
+test('priceLines converts to the other three currencies', () => {
+  const l = priceLines({ priceAmount: 100, priceCurrency: 'USD' }, RATES);
+  assert.equal(sp(l.main), '$100');
+  assert.equal(sp(l.others), '≈ 410 zł · 302 BYN · €92');
+  assert.equal(priceLines({ priceAmount: null, priceCurrency: '' }, RATES), null);
+  assert.deepEqual(priceLines({ priceAmount: 299, priceCurrency: 'PLN' }, null).others, null);
+  assert.equal(sp(priceLines({ priceAmount: 299, priceCurrency: 'PLN' }, null).main), '299 zł');
 });

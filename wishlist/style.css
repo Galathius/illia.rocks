@@ -300,6 +300,13 @@ body {
     font-weight: 750;
 }
 
+.price-alt {
+    display: block;
+    color: var(--muted);
+    font-size: 0.88rem;
+    font-weight: 600;
+}
+
 .note {
     margin: 0;
     color: var(--muted);
