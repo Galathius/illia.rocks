@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { API_BASE, readHashParam, formatMoney, priceLines, safeHref, bannerFor, api, itemFingerprint, reservationBanner } from './lib.js';
+import { API_BASE, readHashParam, hasHashFlag, formatMoney, priceLines, safeHref, bannerFor, api, itemFingerprint, reservationBanner } from './lib.js';
 
 test('readHashParam reads other keys', () => {
   assert.equal(readHashParam('#r=tok&k=abc', 'r'), 'tok');
@@ -96,4 +96,13 @@ test('priceLines converts to the other three currencies', () => {
   assert.equal(priceLines({ priceAmount: null, priceCurrency: '' }, RATES), null);
   assert.deepEqual(priceLines({ priceAmount: 299, priceCurrency: 'PLN' }, null).others, null);
   assert.equal(sp(priceLines({ priceAmount: 299, priceCurrency: 'PLN' }, null).main), '299 zł');
+});
+
+test('hasHashFlag', () => {
+  assert.equal(hasHashFlag('#friends', 'friends'), true);
+  assert.equal(hasHashFlag('#friends&r=tok', 'friends'), true);
+  assert.equal(hasHashFlag('#r=tok&friends', 'friends'), true);
+  assert.equal(hasHashFlag('#friendsx', 'friends'), false);
+  assert.equal(hasHashFlag('#r=friends', 'friends'), false);
+  assert.equal(hasHashFlag('', 'friends'), false);
 });

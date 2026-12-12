@@ -1,4 +1,4 @@
-import { API_BASE, readHashParam, priceLines, safeHref, bannerFor, reservationBanner, itemFingerprint, api } from './lib.js';
+import { API_BASE, readHashParam, hasHashFlag, priceLines, safeHref, bannerFor, reservationBanner, itemFingerprint, api } from './lib.js';
 import { store, el, rock, toast, sheet, confirmSheet, shareLink, screen } from './ui.js';
 
 const BASE = API_BASE(location.hostname);
@@ -17,6 +17,7 @@ function loadMine() {
 const saveMine = (mine) => store.set('wl.reservations', JSON.stringify(mine));
 
 const state = {
+  friends: false, // opened via #friends: also show friends-only items
   rates: null, // exchange rates from the API, for showing prices in four currencies
   items: [],
   mine: {},
@@ -26,7 +27,7 @@ const state = {
 
 function reservationUrl(token) {
   const u = new URL(location.href);
-  u.hash = `r=${encodeURIComponent(token)}`;
+  u.hash = `${state.friends ? 'friends&' : ''}r=${encodeURIComponent(token)}`;
   return u.href;
 }
 
@@ -138,7 +139,7 @@ function dismissBanner(b) {
 }
 
 async function load() {
-  const { status, data } = await api(BASE, '/api/items');
+  const { status, data } = await api(BASE, state.friends ? '/api/items?for=friends' : '/api/items');
   if (status !== 200 || !data || !Array.isArray(data.items)) return showUnavailable();
   state.items = data.items;
   state.rates = data.rates ?? null;
@@ -249,9 +250,14 @@ async function main() {
   const hash = location.hash;
   for (const key of ['wl.code', 'wl.owner', 'wl.admin']) store.del(key); // leftovers of removed features
 
+  // The friends link (#friends) is remembered on the device, so the home-screen icon keeps it.
+  if (hasHashFlag(hash, 'friends')) store.set('wl.friends', '1');
+  state.friends = Boolean(store.get('wl.friends'));
+
   const token = readHashParam(hash, 'r');
-  // Clean address bar: #r= is one-shot, old #k= / #owner / #admin links just open the list.
-  if (hash) history.replaceState(null, '', location.pathname + location.search);
+  // Clean address bar: #r= is one-shot, old #k= / #owner / #admin links just open the list; #friends stays.
+  const clean = state.friends ? '#friends' : '';
+  if (hash !== clean) history.replaceState(null, '', location.pathname + location.search + clean);
   if (token) await adoptReservation(token);
   await load();
 }

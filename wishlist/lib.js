@@ -22,6 +22,11 @@ export function readHashParam(hash, key) {
   return null;
 }
 
+// True when the hash has a bare `name` part, e.g. `#friends` or `#friends&r=…`.
+export function hasHashFlag(hash, name) {
+  return String(hash || '').replace(/^#/, '').split('&').includes(name);
+}
+
 export function safeHref(url) {
   if (typeof url !== 'string' || !url.trim()) return null;
   try {
