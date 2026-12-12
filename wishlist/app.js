@@ -79,7 +79,8 @@ function statusLine(item) {
     default: return el('button', {
       class: 'btn btn-outline btn-small',
       text: 'Подарю',
-      onclick: (e) => { e.stopPropagation(); reserve(item); },
+      // Opens the details first, so nothing in the note is missed before reserving.
+      onclick: (e) => { e.stopPropagation(); details(item); },
     });
   }
 }
@@ -95,6 +96,7 @@ function row(item) {
         el('button', { class: 'title-btn', text: item.title, onclick: () => details(item) }),
       ),
       price && el('p', { class: 'price', text: price }),
+      item.note && el('p', { class: 'row-note', text: item.note }),
       el('div', { class: 'row-status' }, statusLine(item)),
     ),
   );
