@@ -143,3 +143,11 @@ test('recentPicks: this device\'s reservations from the last 60 days, except the
   assert.deepEqual(recentPicks(mine, now, 4).map((e) => e.title).sort(), ['Fresh', 'Legacy']);
   assert.deepEqual(recentPicks({}, now, 1), []);
 });
+
+test('english banners and money format', () => {
+  assert.equal(bannerFor('gone', 'en'), 'This item was removed from the list — don’t buy it');
+  assert.equal(bannerFor('active', 'en'), null);
+  assert.equal(formatMoney(1299, 'PLN', { lang: 'en' }), '1,299 zł');
+  assert.equal(priceLine({ priceAmount: 100, priceCurrency: 'USD' }, RATES, 'en'), '$100 · 410 zł · 302 BYN · €92');
+  assert.equal(reservationBanner('changed', undefined, { title: 'A' }, 'en'), 'Illia changed the description — check it’s still the same thing');
+});

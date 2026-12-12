@@ -93,6 +93,27 @@ body {
     letter-spacing: -0.02em;
 }
 
+.head-top {
+    display: flex;
+    align-items: flex-start;
+    justify-content: space-between;
+    gap: 1rem;
+}
+
+.lang {
+    flex: none;
+    min-width: 44px;
+    min-height: 40px;
+    margin-top: 0.2rem;
+    padding: 0.25rem 0.6rem;
+    border: 3px solid var(--ink);
+    border-radius: 0.6rem 0.8rem 0.5rem 0.9rem;
+    background: var(--paper);
+    color: var(--ink);
+    font: 750 0.95rem/1 var(--body);
+    cursor: pointer;
+}
+
 .head p {
     margin: 0.5rem 0 0;
     max-width: 34em;

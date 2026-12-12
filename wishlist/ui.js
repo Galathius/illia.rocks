@@ -91,7 +91,7 @@ export function sheet(build) {
   });
 }
 
-export function confirmSheet({ title, text, yes, no = 'Отмена', danger = false }) {
+export function confirmSheet({ title, text, yes, no, danger = false }) {
   return sheet((close) =>
     el('div', { class: 'sheet-body' },
       el('h2', { class: 'sheet-title', text: title }),
@@ -105,7 +105,7 @@ export function confirmSheet({ title, text, yes, no = 'Отмена', danger = f
 }
 
 // Share sheet when available, clipboard otherwise. Returns true if something happened.
-export async function shareLink({ title, text, url }) {
+export async function shareLink({ title, text, url, copied, prompt }) {
   if (navigator.share) {
     try {
       await navigator.share({ title, text, url });
@@ -116,10 +116,10 @@ export async function shareLink({ title, text, url }) {
   }
   try {
     await navigator.clipboard.writeText(url);
-    toast('Ссылка скопирована');
+    toast(copied);
     return true;
   } catch {
-    window.prompt('Скопируй ссылку:', url);
+    window.prompt(prompt, url);
     return true;
   }
 }

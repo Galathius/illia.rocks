@@ -1,4 +1,5 @@
 // Pure helpers for the wishlist page (also imported by node tests).
+import { t } from './i18n.js';
 
 export const PROD_API = 'https://beelink.tail71d3fe.ts.net';
 export const DEV_API = 'http://127.0.0.1:3790';
@@ -37,14 +38,10 @@ export function safeHref(url) {
   }
 }
 
-const BANNERS = {
-  received: 'Илья отметил эту вещь как полученную — не покупай',
-  changed: 'Илья поменял описание — проверь, что это всё ещё то',
-  gone: 'Эту вещь убрали из списка — не покупай',
-};
+const BANNER_KEYS = { received: 'bannerReceived', changed: 'bannerChanged', gone: 'bannerGone' };
 
-export function bannerFor(state) {
-  return BANNERS[state] ?? null;
+export function bannerFor(state, lang = 'ru') {
+  return BANNER_KEYS[state] ? t(lang, BANNER_KEYS[state]) : null;
 }
 
 // What a guest saw when reserving; used to tell an acknowledged change from a new one.
@@ -52,9 +49,9 @@ export function itemFingerprint(item) {
   return JSON.stringify([item.title, item.url, item.imageUrl, item.priceAmount, item.priceCurrency, item.note].map((v) => v ?? ''));
 }
 
-export function reservationBanner(state, seenFingerprint, item) {
+export function reservationBanner(state, seenFingerprint, item, lang = 'ru') {
   if (state === 'changed' && seenFingerprint && seenFingerprint === itemFingerprint(item)) return null;
-  return bannerFor(state);
+  return bannerFor(state, lang);
 }
 
 export async function api(base, path, { token, method = 'GET', body, timeoutMs = 10000 } = {}) {
@@ -84,9 +81,9 @@ export async function api(base, path, { token, method = 'GET', body, timeoutMs =
 const CURRENCY_ORDER = ['PLN', 'BYN', 'USD', 'EUR'];
 
 // "$42", "€15,5", "1 299 zł", "80 BYN". approx rounds converted values: 1 decimal under 10, whole above.
-export function formatMoney(amount, currency, { approx = false } = {}) {
+export function formatMoney(amount, currency, { approx = false, lang = 'ru' } = {}) {
   const digits = approx ? (amount < 10 ? 1 : 0) : 2;
-  const n = new Intl.NumberFormat('ru-RU', { maximumFractionDigits: digits }).format(amount);
+  const n = new Intl.NumberFormat(lang === 'en' ? 'en-US' : 'ru-RU', { maximumFractionDigits: digits }).format(amount);
   if (currency === 'USD') return `$${n}`;
   if (currency === 'EUR') return `€${n}`;
   if (currency === 'PLN') return `${n} zł`;
@@ -94,14 +91,14 @@ export function formatMoney(amount, currency, { approx = false } = {}) {
 }
 
 // "299 zł · 221 BYN · $73 · €67": the price in its own currency, then the other three by the API's rates.
-export function priceLine(item, rates) {
+export function priceLine(item, rates, lang = 'ru') {
   if (item.priceAmount == null || !item.priceCurrency) return null;
-  const parts = [formatMoney(item.priceAmount, item.priceCurrency)];
+  const parts = [formatMoney(item.priceAmount, item.priceCurrency, { lang })];
   const byn = rates?.byn;
   if (byn?.[item.priceCurrency]) {
     for (const c of CURRENCY_ORDER) {
       if (c === item.priceCurrency || !byn[c]) continue;
-      parts.push(formatMoney((item.priceAmount * byn[item.priceCurrency]) / byn[c], c, { approx: true }));
+      parts.push(formatMoney((item.priceAmount * byn[item.priceCurrency]) / byn[c], c, { approx: true, lang }));
     }
   }
   return parts.join(' · ');

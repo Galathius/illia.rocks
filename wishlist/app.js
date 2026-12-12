@@ -1,5 +1,6 @@
 import { API_BASE, readHashParam, hasHashFlag, priceLine, orderItems, itemStatus, initialOf, recentPicks, safeHref, bannerFor, reservationBanner, itemFingerprint, api } from './lib.js';
 import { store, el, rock, toast, sheet, confirmSheet, shareLink, screen } from './ui.js';
+import { t, pickLang, quote, itemTitle, itemNote } from './i18n.js';
 
 const BASE = API_BASE(location.hostname);
 const root = document.getElementById('app');
@@ -18,6 +19,7 @@ function loadMine() {
 const saveMine = (mine) => store.set('wl.reservations', JSON.stringify(mine));
 
 const state = {
+  lang: 'ru',
   friends: false, // opened via #friends: also show friends-only items
   onlyFree: false, // the «Свободные» filter
   rates: null, // exchange rates from the API, for showing prices in four currencies
@@ -44,9 +46,13 @@ function showNotice(title, text, action) {
   );
 }
 
+const L = (key, vars) => t(state.lang, key, vars);
+const Q = (s) => quote(state.lang, s);
+const share = (url, item) => shareLink({ title: L('shareTitle'), text: itemTitle(item, state.lang), url, copied: L('copied'), prompt: L('copyPrompt') });
+
 const showUnavailable = () =>
-  showNotice('Список сейчас недоступен', 'Загляни позже.',
-    el('button', { class: 'btn', text: 'Попробовать ещё раз', onclick: () => load() }));
+  showNotice(L('unavailableTitle'), L('unavailableText'),
+    el('button', { class: 'btn', text: L('retry'), onclick: () => load() }));
 
 const TILES = ['tile-sun', 'tile-bow', 'tile-stone'];
 
@@ -57,7 +63,7 @@ function thumb(item, size) {
   const tile = () => el('span', {
     class: `tile ${TILES[item.id % TILES.length]}${item.emoji ? ' tile-emoji' : ''}`,
     'aria-hidden': 'true',
-    text: item.emoji || initialOf(item.title),
+    text: item.emoji || initialOf(itemTitle(item, state.lang)),
   });
   const src = safeHref(item.imageUrl);
   if (src) {
@@ -73,12 +79,12 @@ function thumb(item, size) {
 
 function statusLine(item) {
   switch (itemStatus(item, state.mine)) {
-    case 'mine': return el('span', { class: 'chip chip-mine', text: 'Ты даришь' });
-    case 'taken': return el('span', { class: 'chip chip-taken', text: 'Уже дарят' });
-    case 'multi': return el('span', { class: 'state-quiet', text: 'Можно дарить многим' });
+    case 'mine': return el('span', { class: 'chip chip-mine', text: L('mine') });
+    case 'taken': return el('span', { class: 'chip chip-taken', text: L('taken') });
+    case 'multi': return el('span', { class: 'state-quiet', text: L('multi') });
     default: return el('button', {
       class: 'btn btn-outline btn-small',
-      text: 'Подарю',
+      text: L('give'),
       // Opens the details first, so nothing in the note is missed before reserving.
       onclick: (e) => { e.stopPropagation(); details(item); },
     });
@@ -87,16 +93,17 @@ function statusLine(item) {
 
 function row(item) {
   const status = itemStatus(item, state.mine);
-  const price = priceLine(item, state.rates);
+  const price = priceLine(item, state.rates, state.lang);
+  const note = itemNote(item, state.lang);
   return el('li', { class: `row is-${status}`, onclick: (e) => { if (!e.target.closest('button, a')) details(item); } },
     thumb(item, 'small'),
     el('div', { class: 'row-text' },
       el('h2', { class: 'row-title' },
-        item.priority === 'high' && el('span', { class: 'want', text: 'очень хочу' }),
-        el('button', { class: 'title-btn', text: item.title, onclick: () => details(item) }),
+        item.priority === 'high' && el('span', { class: 'want', text: L('want') }),
+        el('button', { class: 'title-btn', text: itemTitle(item, state.lang), onclick: () => details(item) }),
       ),
       price && el('p', { class: 'price', text: price }),
-      item.note && el('p', { class: 'row-note', text: item.note }),
+      note && el('p', { class: 'row-note', text: note }),
       el('div', { class: 'row-status' }, statusLine(item)),
     ),
   );
@@ -106,43 +113,50 @@ function row(item) {
 function details(item) {
   const status = itemStatus(item, state.mine);
   const shop = safeHref(item.url);
-  const price = priceLine(item, state.rates);
+  const price = priceLine(item, state.rates, state.lang);
+  const note = itemNote(item, state.lang);
   return sheet((close) => {
     const act = (fn) => () => { close(); fn(); };
     let actions;
     if (status === 'free') {
       actions = [
-        el('button', { class: 'btn btn-primary', text: 'Подарю это', onclick: act(() => reserve(item, { confirmed: true })) }),
-        el('p', { class: 'hint', text: 'Другие гости увидят, что вещь занята. Илья не узнает.' }),
+        el('button', { class: 'btn btn-primary', text: L('giveLong'), onclick: act(() => reserve(item, { confirmed: true })) }),
+        el('p', { class: 'hint', text: L('giveHint') }),
       ];
     } else if (status === 'mine') {
       actions = [
-        el('p', { class: 'chip chip-mine', text: 'Ты даришь' }),
-        el('button', { class: 'btn', text: 'Ссылка на бронь', onclick: () => shareLink({ title: 'Моя бронь в вишлисте Ильи', text: item.title, url: reservationUrl(state.mine[item.id].token) }) }),
-        el('button', { class: 'btn btn-outline-danger', text: 'Отменить бронь', onclick: act(() => cancel(item)) }),
+        el('p', { class: 'chip chip-mine', text: L('mine') }),
+        el('button', { class: 'btn', text: L('resLink'), onclick: () => share(reservationUrl(state.mine[item.id].token), item) }),
+        el('button', { class: 'btn btn-outline-danger', text: L('cancelRes'), onclick: act(() => cancel(item)) }),
       ];
     } else if (status === 'taken') {
-      actions = [el('p', { class: 'chip chip-taken', text: 'Уже дарят' }), el('p', { class: 'state-quiet', text: 'Эту вещь уже кто-то дарит — выбери другую.' })];
+      actions = [el('p', { class: 'chip chip-taken', text: L('taken') }), el('p', { class: 'state-quiet', text: L('takenLong') })];
     } else {
-      actions = [el('p', { class: 'state-quiet', text: 'Можно дарить многим — бронировать не нужно.' })];
+      actions = [el('p', { class: 'state-quiet', text: L('multiLong') })];
     }
     return el('div', { class: 'sheet-body details' },
       thumb(item, 'large'),
-      item.priority === 'high' && el('span', { class: 'want', text: 'очень хочу' }),
-      el('h2', { class: 'details-title', text: item.title }),
+      item.priority === 'high' && el('span', { class: 'want', text: L('want') }),
+      el('h2', { class: 'details-title', text: itemTitle(item, state.lang) }),
       price && el('p', { class: 'price', text: price }),
-      item.note && el('p', { class: 'note', text: item.note }),
-      shop && el('a', { class: 'shop', href: shop, target: '_blank', rel: 'noopener noreferrer', text: `Открыть в магазине · ${new URL(shop).hostname.replace(/^www\./, '')}` }),
+      note && el('p', { class: 'note', text: note }),
+      shop && el('a', { class: 'shop', href: shop, target: '_blank', rel: 'noopener noreferrer', text: L('openShop', { host: new URL(shop).hostname.replace(/^www\./, '') }) }),
       el('div', { class: 'sheet-actions' }, actions),
     );
   });
 }
 
-function plural(n, one, few, many) {
-  const m10 = n % 10, m100 = n % 100;
-  if (m10 === 1 && m100 !== 11) return one;
-  if (m10 >= 2 && m10 <= 4 && (m100 < 12 || m100 > 14)) return few;
-  return many;
+function applyLang(lang) {
+  state.lang = lang;
+  document.documentElement.lang = lang;
+  document.title = t(lang, 'pageTitle');
+}
+
+function switchLang() {
+  const next = state.lang === 'ru' ? 'en' : 'ru';
+  store.set('wl.lang', next);
+  applyLang(next);
+  render();
 }
 
 function render() {
@@ -158,22 +172,25 @@ function render() {
 
   screen(root,
     el('header', { class: 'head' },
-      el('h1', { text: 'Вишлист Ильи' }),
-      el('p', { text: `${n} ${plural(n, 'желание', 'желания', 'желаний')}. Отметь, что даришь, — Илья не узнает.` }),
+      el('div', { class: 'head-top' },
+        el('h1', { text: L('pageTitle') }),
+        el('button', { class: 'lang', text: L('langSwitch'), 'aria-label': L('langSwitchLabel'), onclick: switchLang }),
+      ),
+      el('p', { text: L('intro', { count: L('count', { n }) }) }),
     ),
     state.banners.length > 0 && el('div', { class: 'banners' },
       state.banners.map((b) => el('div', { class: 'banner', role: 'alert' },
-        el('p', {}, b.title && el('strong', { text: `«${b.title}»` }), b.text),
-        el('button', { class: 'linkish', text: 'Понятно', onclick: () => dismissBanner(b) }),
+        el('p', {}, b.title && el('strong', { text: Q(b.title) }), b.text),
+        el('button', { class: 'linkish', text: L('gotIt'), onclick: () => dismissBanner(b) }),
       )),
     ),
-    n > 0 && el('div', { class: 'segs', role: 'group', 'aria-label': 'Какие вещи показать' },
-      tab('Все', n, false),
-      tab('Свободные', freeCount, true),
+    n > 0 && el('div', { class: 'segs', role: 'group', 'aria-label': L('filterLabel') },
+      tab(L('all'), n, false),
+      tab(L('free'), freeCount, true),
     ),
     shown.length
       ? el('ul', { class: 'list' }, shown.map(row))
-      : el('p', { class: 'empty-list', text: n ? 'Свободных вещей не осталось — всё уже разобрали.' : 'Список пока пуст. Загляни позже.' }),
+      : el('p', { class: 'empty-list', text: n ? L('emptyFree') : L('empty') }),
     el('footer', { class: 'foot' }, el('a', { href: 'https://illia.rocks/', text: 'illia.rocks' })),
   );
 }
@@ -207,12 +224,12 @@ async function checkMine() {
     if (status === 200 && data) {
       entry.title = data.item?.title ?? entry.title;
       state.states[id] = data.state;
-      const text = reservationBanner(data.state, entry.fp, data.item);
+      const text = reservationBanner(data.state, entry.fp, data.item, state.lang);
       if (text) banners.push({ id, title: entry.title, text, fp: data.state === 'changed' ? itemFingerprint(data.item) : null });
       if (data.state === 'received') delete mine[id];
     } else if (status === 404) {
       // Item deleted → warn. Item still listed → the owner cleared the reservation; just forget it.
-      if (!present.has(id)) banners.push({ id, title: entry.title, text: bannerFor('gone') });
+      if (!present.has(id)) banners.push({ id, title: entry.title, text: bannerFor('gone', state.lang) });
       delete mine[id];
     }
   }));
@@ -224,21 +241,22 @@ async function checkMine() {
 async function reserve(item, { confirmed = false } = {}) {
   if (!confirmed) {
     const ok = await confirmSheet({
-      title: 'Подарить это?',
-      text: `«${item.title}». Другие гости увидят, что вещь занята. Илья не узнает.`,
-      yes: 'Да, подарю',
+      title: L('confirmTitle'),
+      text: L('confirmText', { title: Q(itemTitle(item, state.lang)) }),
+      yes: L('confirmYes'),
+      no: L('cancel'),
     });
     if (!ok) return;
   }
   // Asking twice is fine; picking half the list by accident is not. Only this season's picks count.
   const recent = recentPicks(state.mine, Date.now(), item.id);
   if (recent.length) {
-    const names = recent.map((e) => `«${e.title}»`).join(', ');
+    const names = recent.map((e) => Q(e.title)).join(', ');
     const more = await confirmSheet({
-      title: 'Ещё один подарок?',
-      text: `Ты уже даришь ${names}. Подарить ещё и «${item.title}»?`,
-      yes: 'Да, и это тоже',
-      no: 'Нет, хватит',
+      title: L('moreTitle'),
+      text: L('moreText', { names, title: Q(itemTitle(item, state.lang)) }),
+      yes: L('moreYes'),
+      no: L('moreNo'),
     });
     if (!more) return;
   }
@@ -249,9 +267,9 @@ async function reserve(item, { confirmed = false } = {}) {
     await load();
     return afterReserve(item, data.token);
   }
-  if (status === 409) toast('Кто-то только что забронировал');
-  else if (status === 404) toast('Эту вещь только что убрали');
-  else toast('Не получилось, попробуй ещё раз');
+  if (status === 409) toast(L('racedTaken'));
+  else if (status === 404) toast(L('racedGone'));
+  else toast(L('failed'));
   await load();
 }
 
@@ -259,16 +277,12 @@ function afterReserve(item, token) {
   const url = reservationUrl(token);
   return sheet((close) =>
     el('div', { class: 'sheet-body' },
-      el('h2', { class: 'sheet-title', text: 'Готово, ты даришь' }),
-      el('p', { text: `«${item.title}». Сохрани ссылку на бронь: по ней можно проверить или отменить бронь с любого устройства, даже если браузер всё забудет.` }),
-      el('input', { class: 'share-url', value: url, readOnly: true, 'aria-label': 'Ссылка на бронь', onfocus: (e) => e.target.select() }),
+      el('h2', { class: 'sheet-title', text: L('doneTitle') }),
+      el('p', { text: L('doneText', { title: Q(itemTitle(item, state.lang)) }) }),
+      el('input', { class: 'share-url', value: url, readOnly: true, 'aria-label': L('resLink'), onfocus: (e) => e.target.select() }),
       el('div', { class: 'sheet-actions' },
-        el('button', {
-          class: 'btn btn-primary',
-          text: 'Сохранить ссылку на бронь',
-          onclick: () => shareLink({ title: 'Моя бронь в вишлисте Ильи', text: item.title, url }),
-        }),
-        el('button', { class: 'btn', text: 'Готово', onclick: () => close() }),
+        el('button', { class: 'btn btn-primary', text: L('saveLink'), onclick: () => share(url, item) }),
+        el('button', { class: 'btn', text: L('done'), onclick: () => close() }),
       ),
     ),
   );
@@ -278,10 +292,10 @@ async function cancel(item) {
   const entry = state.mine[item.id];
   if (!entry) return;
   const ok = await confirmSheet({
-    title: 'Отменить бронь?',
-    text: `«${item.title}» снова станет свободной.`,
-    yes: 'Отменить бронь',
-    no: 'Оставить',
+    title: L('cancelTitle'),
+    text: L('cancelText', { title: Q(itemTitle(item, state.lang)) }),
+    yes: L('cancelRes'),
+    no: L('keep'),
     danger: true,
   });
   if (!ok) return;
@@ -291,9 +305,9 @@ async function cancel(item) {
   if (status === 204 || status === 404) {
     delete state.mine[item.id];
     saveMine(state.mine);
-    toast(status === 204 ? 'Бронь снята' : 'Брони уже нет');
+    toast(status === 204 ? L('cancelled') : L('alreadyGone'));
   } else {
-    toast('Не получилось, попробуй ещё раз');
+    toast(L('failed'));
   }
   await load();
 }
@@ -306,13 +320,14 @@ async function adoptReservation(token) {
     mine[data.item.id] = { token, title: data.item.title, fp: itemFingerprint(data.item), at: Date.now() };
     saveMine(mine);
   } else if (status === 404) {
-    toast('Этой брони больше нет');
+    toast(L('resGone'));
   }
 }
 
 async function main() {
   const hash = location.hash;
   for (const key of ['wl.code', 'wl.owner', 'wl.admin']) store.del(key); // leftovers of removed features
+  applyLang(pickLang(navigator.languages, store.get('wl.lang')));
 
   // The friends link (#friends) is remembered on the device, so the home-screen icon keeps it.
   if (hasHashFlag(hash, 'friends')) store.set('wl.friends', '1');
