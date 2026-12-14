@@ -95,23 +95,33 @@ body {
 
 .head-top {
     display: flex;
+    flex-wrap: wrap;
     align-items: flex-start;
     justify-content: space-between;
-    gap: 1rem;
+    gap: 0.5rem 0.75rem;
 }
 
-.lang {
+/* Basis 0: the header wraps only when the title's longest word and the switch don't fit side by side. */
+.head-top h1 {
+    flex: 1 1 0;
+}
+
+.segs.segs-lang {
     flex: none;
-    min-width: 44px;
-    min-height: 40px;
-    margin-top: 0.2rem;
-    padding: 0.25rem 0.6rem;
-    border: 3px solid var(--ink);
+    gap: 0;
+    margin: 0.2rem 0 0;
+    padding: 0.15rem;
     border-radius: 0.6rem 0.8rem 0.5rem 0.9rem;
-    background: var(--paper);
-    color: var(--ink);
-    font: 750 0.95rem/1 var(--body);
-    cursor: pointer;
+}
+
+.segs-lang .seg.seg {
+    min-width: 34px;
+    min-height: 34px;
+    justify-content: center;
+    padding: 0.25rem 0.4rem;
+    border-radius: 0.4rem 0.55rem 0.35rem 0.6rem;
+    font-size: 0.88rem;
+    font-weight: 750;
 }
 
 .head p {

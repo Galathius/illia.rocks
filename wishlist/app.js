@@ -152,11 +152,13 @@ function applyLang(lang) {
   document.title = t(lang, 'pageTitle');
 }
 
-function switchLang() {
-  const next = state.lang === 'ru' ? 'en' : 'ru';
-  store.set('wl.lang', next);
-  applyLang(next);
+function setLang(lang) {
+  if (lang === state.lang) return;
+  store.set('wl.lang', lang);
+  applyLang(lang);
   render();
+  // render() replaces the whole tree; keep keyboard focus on the switch.
+  root.querySelector('.segs-lang [aria-pressed="true"]')?.focus();
 }
 
 function render() {
@@ -169,12 +171,18 @@ function render() {
     'aria-pressed': String(state.onlyFree === only),
     onclick: () => { state.onlyFree = only; render(); },
   }, label, el('span', { class: 'seg-count', text: String(count) }));
+  const langTab = (lang) => el('button', {
+    class: `seg${state.lang === lang ? ' is-on' : ''}`,
+    lang,
+    'aria-pressed': String(state.lang === lang),
+    onclick: () => setLang(lang),
+  }, lang.toUpperCase());
 
   screen(root,
     el('header', { class: 'head' },
       el('div', { class: 'head-top' },
         el('h1', { text: L('pageTitle') }),
-        el('button', { class: 'lang', text: L('langSwitch'), 'aria-label': L('langSwitchLabel'), onclick: switchLang }),
+        el('div', { class: 'segs segs-lang', role: 'group', 'aria-label': L('langLabel') }, langTab('ru'), langTab('en')),
       ),
       el('p', { text: L('intro', { count: L('count', { n }) }) }),
     ),
