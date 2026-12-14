@@ -1,7 +1,7 @@
 // Pure helpers for the wishlist page (also imported by node tests).
 import { t } from './i18n.js';
 
-export const PROD_API = 'https://beelink.tail71d3fe.ts.net';
+export const PROD_API = 'https://beelink.tail71d3fe.ts.net:8443';
 export const DEV_API = 'http://127.0.0.1:3790';
 
 export function API_BASE(hostname) {

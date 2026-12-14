@@ -21,7 +21,7 @@ test('safeHref', () => {
 });
 
 test('API_BASE', () => {
-  assert.equal(API_BASE('illia.rocks'), 'https://beelink.tail71d3fe.ts.net');
+  assert.equal(API_BASE('illia.rocks'), 'https://beelink.tail71d3fe.ts.net:8443');
   assert.equal(API_BASE('localhost'), 'http://127.0.0.1:3790');
   assert.equal(API_BASE('127.0.0.1'), 'http://127.0.0.1:3790');
 });
