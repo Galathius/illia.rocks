@@ -220,7 +220,17 @@ async function load() {
   state.rates = data.rates ?? null;
   await checkMine();
   render();
+  loadedAt = Date.now();
 }
+
+// A tab left open for a while shows a stale list: re-read it on return, unless a sheet is open.
+const STALE_MS = 2 * 60e3;
+let loadedAt = 0;
+document.addEventListener('visibilitychange', () => {
+  if (document.visibilityState !== 'visible' || Date.now() - loadedAt < STALE_MS) return;
+  if (document.querySelector('dialog[open]')) return;
+  load();
+});
 
 // Asks the API about each saved reservation and turns trouble into banners.
 async function checkMine() {
